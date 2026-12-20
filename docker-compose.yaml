@@ -1,0 +1,91 @@
+services:
+  api-dev:
+    hostname: api-dev
+    container_name: weatherline-api-dev
+    build:
+      dockerfile: api-dev.Dockerfile
+      context: ./docker
+    environment:
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
+    volumes:
+      - ./api:/var/www/html
+    extra_hosts:
+      # Required for XDebug connections. When running from WSL on Windows,
+      # Windows may not be able to connect. Modify this line if needed.
+      - host.docker.internal:host-gateway
+    networks:
+      weatherline:
+    ports:
+      - 8080:80
+    depends_on:
+      db:
+        condition: service_healthy
+
+  client-dev:
+    hostname: client-dev
+    container_name: weatherline-client-dev
+    build:
+      dockerfile: client-dev.Dockerfile
+      context: ./docker
+    environment:
+      # Refer to the host machine here because the browser likely runs there.
+      # futtatjuk.
+      VITE_API_URL: http://localhost:8080
+    volumes:
+      - ./client:/usr/src/client
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      weatherline:
+    ports:
+      - 5173:5173
+
+  prod:
+    hostname: prod
+    container_name: weatherline-prod
+    build:
+      dockerfile: docker/prod.Dockerfile
+      context: .
+    environment:
+      XDEBUG_MODE: ${XDEBUG_MODE:-off}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      weatherline:
+    ports:
+      - 8300:8000
+    # depends_on:
+    #   db:
+    #     condition: service_healthy
+
+  db:
+    hostname: db
+    container_name: weatherline-db
+    image: mysql:8.0.36
+    command: |
+      mysqld 
+      --character_set_server=utf8mb4
+      --collation_server=utf8mb4_hungarian_ci
+      --local-infile=1
+    environment:
+      TZ: Europe/Budapest
+      LANG: C.UTF-8
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - ${MYSQL_DATA_DIR}:/var/lib/mysql
+      - ./migrations:/docker-entrypoint-initdb.d
+    networks:
+      weatherline:
+    ports:
+      - 8081:3306
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 30s
+      retries: 10
+      start_period: 0s
+
+  # TODO: dist
+
+networks:
+  weatherline:
